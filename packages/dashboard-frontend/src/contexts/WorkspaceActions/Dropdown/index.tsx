@@ -29,6 +29,7 @@ import { lazyInject } from '@/inversify.config';
 import { AppAlerts } from '@/services/alerts/appAlerts';
 import getRandomString from '@/services/helpers/random';
 import { DevWorkspaceStatus, WorkspaceAction, WorkspaceStatus } from '@/services/helpers/types';
+import { buildWindowsVSCodeRemoteSshUri } from '@/services/helpers/windowsVscodeUri';
 import { Workspace } from '@/services/workspace-adapter';
 import { RootState } from '@/store';
 
@@ -180,9 +181,15 @@ class WorkspaceActionsDropdownComponent extends React.PureComponent<Props, State
       );
     };
 
+    const windowsVscodeTarget = buildWindowsVSCodeRemoteSshUri(workspace);
+
     // Note: SCC mismatch does NOT disable actions - only shows warning when starting
     const items = [
       getItem(WorkspaceAction.OPEN_IDE, isTerminating),
+      getItem(
+        WorkspaceAction.OPEN_IN_WINDOWS_VSCODE,
+        isTerminating || isStopped || !windowsVscodeTarget,
+      ),
       getItem(WorkspaceAction.START_DEBUG_AND_OPEN_LOGS, isTerminating || !isStopped),
       getItem(WorkspaceAction.START_IN_BACKGROUND, isTerminating || !isStopped),
       getItem(WorkspaceAction.RESTART_WORKSPACE, isTerminating || isStopped),

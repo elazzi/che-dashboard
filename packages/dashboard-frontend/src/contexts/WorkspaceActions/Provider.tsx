@@ -26,6 +26,7 @@ import {
 } from '@/services/helpers/location';
 import { hasSccMismatch } from '@/services/helpers/sccMismatch';
 import { LoaderTab, WorkspaceAction } from '@/services/helpers/types';
+import { buildWindowsVSCodeRemoteSshUri } from '@/services/helpers/windowsVscodeUri';
 import { TabManager } from '@/services/tabManager';
 import { Workspace, WorkspaceAdapter } from '@/services/workspace-adapter';
 import { RootState } from '@/store';
@@ -134,6 +135,17 @@ class WorkspaceActionsProvider extends React.Component<Props, State> {
     switch (action) {
       case WorkspaceAction.OPEN_IDE: {
         this.handleLocation(buildIdeLoaderLocation(workspace));
+        break;
+      }
+      case WorkspaceAction.OPEN_IN_WINDOWS_VSCODE: {
+        const sshTarget = buildWindowsVSCodeRemoteSshUri(workspace);
+        if (sshTarget) {
+          this.tabManager.open(sshTarget.uri);
+        } else {
+          console.warn(
+            `Unable to build Windows VS Code Remote-SSH URI for workspace "${workspace.name}".`,
+          );
+        }
         break;
       }
       case WorkspaceAction.WORKSPACE_DETAILS: {

@@ -85,4 +85,98 @@ describe('AI Config Routes', () => {
       expect(res.statusCode).toEqual(204);
     });
   });
+
+  describe('GET /api/ai-policy', () => {
+    it('should return standard policy status by default', async () => {
+      const res = await app.inject().get(`${baseApiPath}/ai-policy`);
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.json()).toEqual(
+        expect.objectContaining({
+          copilotEnterpriseOnly: false,
+          allowedProvider: 'any',
+          thirdPartyApiKeysAllowed: true,
+        }),
+      );
+    });
+  });
+
+  describe('CHE_AI_COPILOT_ENTERPRISE_ONLY=true policy guard', () => {
+    let guardedApp: FastifyInstance;
+
+    beforeEach(async () => {
+      guardedApp = await setup({
+        env: {
+          CHE_AI_COPILOT_ENTERPRISE_ONLY: 'true',
+        },
+      });
+    });
+
+    afterEach(() => {
+      teardown(guardedApp);
+    });
+
+    it('should return Copilot-Enterprise-only status on GET /ai-policy', async () => {
+      const res = await guardedApp.inject().get(`${baseApiPath}/ai-policy`);
+
+      expect(res.statusCode).toEqual(200);
+      expect(res.headers['x-che-ai-policy']).toEqual('copilot-enterprise-only');
+      expect(res.json()).toEqual(
+        expect.objectContaining({
+          copilotEnterpriseOnly: true,
+          allowedProvider: 'github-copilot-enterprise',
+          thirdPartyApiKeysAllowed: false,
+        }),
+      );
+    });
+
+    it('should return 403 Forbidden on POST for third-party LLM API keys', async () => {
+      for (const body of [
+        { toolId: 'openai/codex', envVarName: 'OPENAI_API_KEY', apiKey: 'sk-test-123' },
+        { toolId: 'anthropic/claude', envVarName: 'ANTHROPIC_API_KEY', apiKey: 'sk-ant-123' },
+        { toolId: 'google/gemini', envVarName: 'GEMINI_API_KEY', apiKey: 'AIzaSy12345' },
+      ]) {
+        const res = await guardedApp
+          .inject()
+          .post(`${baseApiPath}/namespace/${namespace}/ai-provider-key`)
+          .payload(body);
+
+        expect(res.statusCode).toEqual(403);
+        expect(res.json()).toEqual(
+          expect.objectContaining({
+            statusCode: 403,
+            code: 'AI_POLICY_FORBIDDEN',
+            message: expect.stringContaining('GitHub Copilot Enterprise'),
+          }),
+        );
+      }
+    });
+
+    it('should return 403 Forbidden on PUT and PATCH when Copilot-Enterprise-only mode is enabled', async () => {
+      const putRes = await guardedApp
+        .inject()
+        .put(`${baseApiPath}/namespace/${namespace}/ai-provider-key`)
+        .payload({ toolId: 'openai/codex', envVarName: 'OPENAI_API_KEY', apiKey: 'sk-test-123' });
+      expect(putRes.statusCode).toEqual(403);
+
+      const patchRes = await guardedApp
+        .inject()
+        .patch(`${baseApiPath}/namespace/${namespace}/ai-provider-key`)
+        .payload({ toolId: 'anthropic/claude', envVarName: 'ANTHROPIC_API_KEY', apiKey: 'sk-ant' });
+      expect(patchRes.statusCode).toEqual(403);
+    });
+
+    it('should still allow GET and DELETE to inspect or purge pre-existing keys', async () => {
+      const getRes = await guardedApp
+        .inject()
+        .get(`${baseApiPath}/namespace/${namespace}/ai-provider-key`);
+      expect(getRes.statusCode).toEqual(200);
+      expect(getRes.headers['x-che-ai-policy']).toEqual('copilot-enterprise-only');
+
+      const delRes = await guardedApp
+        .inject()
+        .delete(`${baseApiPath}/namespace/${namespace}/ai-provider-key/${encodeURIComponent('google/gemini')}`);
+      expect(delRes.statusCode).toEqual(204);
+    });
+  });
 });

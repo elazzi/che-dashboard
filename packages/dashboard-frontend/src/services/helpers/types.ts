@@ -117,6 +117,7 @@ export enum WorkspaceDetailsTab {
 export enum WorkspaceAction {
   DELETE_WORKSPACE = 'Delete Workspace',
   OPEN_IDE = 'Open',
+  OPEN_IN_WINDOWS_VSCODE = 'Open in Windows VS Code (Remote-SSH)',
   RESTART_WORKSPACE = 'Restart Workspace',
   RESTART_DEBUG_AND_OPEN_LOGS = 'Restart in Debug mode',
   START_DEBUG_AND_OPEN_LOGS = 'Open in Debug mode',
