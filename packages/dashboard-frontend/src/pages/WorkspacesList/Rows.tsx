@@ -201,28 +201,33 @@ export function buildRow(
   } else {
     const tabManager = container.get(TabManager);
     const windowsVscodeTarget = buildWindowsVSCodeRemoteSshUri(workspace);
-    action = (
-      <>
-        <Button variant="link" isInline size="sm" onClick={() => tabManager.open(ideLoaderHref)}>
-          Open
+    const showWindowsPrimary = Boolean(windowsVscodeTarget?.hasExplicitSshConfig && workspace.isRunning);
+    action = showWindowsPrimary && windowsVscodeTarget ? (
+      <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+        <Button
+          variant="primary"
+          size="sm"
+          component="a"
+          href={windowsVscodeTarget.uri}
+          title={`Primary IDE: Native Windows VS Code (Remote-SSH + GitHub Copilot Enterprise) — ${windowsVscodeTarget.sshCommand}`}
+          data-testid={`${workspace.uid}-open-windows-vscode`}
+        >
+          Open in Windows VS Code
         </Button>
-        {windowsVscodeTarget?.hasExplicitSshConfig && workspace.isRunning && (
-          <>
-            {' | '}
-            <Button
-              variant="link"
-              isInline
-              size="sm"
-              component="a"
-              href={windowsVscodeTarget.uri}
-              title={`Open in Windows VS Code (Remote-SSH) — ${windowsVscodeTarget.sshCommand}`}
-              data-testid={`${workspace.uid}-open-windows-vscode`}
-            >
-              Open in Windows VS Code (Remote-SSH)
-            </Button>
-          </>
-        )}
-      </>
+        <Button
+          variant="link"
+          isInline
+          size="sm"
+          title="Zero-install browser editing, code review & terminal/Copilot CLI (che-code)"
+          onClick={() => tabManager.open(ideLoaderHref)}
+        >
+          Open in Browser
+        </Button>
+      </span>
+    ) : (
+      <Button variant="link" isInline size="sm" onClick={() => tabManager.open(ideLoaderHref)}>
+        Open
+      </Button>
     );
   }
 
