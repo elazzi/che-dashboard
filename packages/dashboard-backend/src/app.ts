@@ -26,6 +26,7 @@ import { registerAiConfigRoutes } from '@/routes/api/aiConfig';
 import { registerAiRegistryRoute } from '@/routes/api/aiRegistry';
 import { registerAirGapSampleRoute } from '@/routes/api/airGapSample';
 import { registerBackupRoutes } from '@/routes/api/backup';
+import { registerCatalogTemplatesRoutes } from '@/routes/api/catalogTemplates';
 import { registerClusterConfigRoute } from '@/routes/api/clusterConfig';
 import { registerClusterInfoRoute } from '@/routes/api/clusterInfo';
 import { registerDataResolverRoute } from '@/routes/api/dataResolver';
@@ -107,6 +108,8 @@ export default async function buildApp(server: FastifyInstance): Promise<unknown
     registerClusterInfoRoute(server),
 
     registerDevWorkspaceTemplates(server),
+
+    registerCatalogTemplatesRoutes(server),
 
     registerDevWorkspaceClusterRoutes(server),
 

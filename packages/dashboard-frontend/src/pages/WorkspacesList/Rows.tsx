@@ -28,6 +28,7 @@ import devfileApi from '@/services/devfileApi';
 import { formatDate, formatRelativeDate } from '@/services/helpers/dates';
 import { buildDetailsLocation, buildIdeLoaderLocation, toHref } from '@/services/helpers/location';
 import { DevWorkspaceStatus } from '@/services/helpers/types';
+import { buildWindowsVSCodeRemoteSshUri } from '@/services/helpers/windowsVscodeUri';
 import { TabManager } from '@/services/tabManager';
 import { Workspace, WorkspaceAdapter } from '@/services/workspace-adapter';
 
@@ -199,10 +200,29 @@ export function buildRow(
     action = 'deleting...';
   } else {
     const tabManager = container.get(TabManager);
+    const windowsVscodeTarget = buildWindowsVSCodeRemoteSshUri(workspace);
     action = (
-      <Button variant="link" isInline size="sm" onClick={() => tabManager.open(ideLoaderHref)}>
-        Open
-      </Button>
+      <>
+        <Button variant="link" isInline size="sm" onClick={() => tabManager.open(ideLoaderHref)}>
+          Open
+        </Button>
+        {windowsVscodeTarget?.hasExplicitSshConfig && workspace.isRunning && (
+          <>
+            {' | '}
+            <Button
+              variant="link"
+              isInline
+              size="sm"
+              component="a"
+              href={windowsVscodeTarget.uri}
+              title={`Open in Windows VS Code (Remote-SSH) — ${windowsVscodeTarget.sshCommand}`}
+              data-testid={`${workspace.uid}-open-windows-vscode`}
+            >
+              Open in Windows VS Code (Remote-SSH)
+            </Button>
+          </>
+        )}
+      </>
     );
   }
 
