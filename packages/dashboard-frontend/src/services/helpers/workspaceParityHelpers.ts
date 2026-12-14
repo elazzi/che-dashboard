@@ -21,6 +21,7 @@ export interface TemplateUpdateStatus {
   pinnedVersion: string;
   activeVersion: string;
   badgeLabel: string;
+  actionLabel: string;
   updateHint: string;
 }
 
@@ -40,6 +41,7 @@ export function evaluateTemplateVersionStatus(
       pinnedVersion: pinned,
       activeVersion: active,
       badgeLabel: active ? `Up to date (${active})` : 'Current',
+      actionLabel: '',
       updateHint: '',
     };
   }
@@ -48,6 +50,7 @@ export function evaluateTemplateVersionStatus(
     pinnedVersion: pinned,
     activeVersion: active,
     badgeLabel: `Update available: ${pinned} -> ${active}`,
+    actionLabel: `Upgrade (${pinned} -> ${active})`,
     updateHint: `Workspace is pinned to template ${pinned}; active version is ${active}. Restart or rebuild to adopt the latest template.`,
   };
 }
@@ -106,4 +109,53 @@ export function buildWorkspaceShareUrl(baseUrl: string, shareId: string): string
     throw new Error('Both baseUrl and shareId are required');
   }
   return `${base}/share/${encodeURIComponent(id)}/`;
+}
+
+/**
+ * Renders the client-side preview of the server-enforced `<username>-<uid>-<customtext>`
+ * workspace name, stripping any duplicate own `<username>-<6digits>-` prefix.
+ */
+export function formatCanonicalWorkspacePreview(
+  actorUpn: string,
+  customName: string,
+  uid = 100000,
+): string {
+  const rawActor = actorUpn.trim().toLowerCase() || 'user';
+  const atIdx = rawActor.indexOf('@');
+  const localPart = atIdx > 0 ? rawActor.slice(0, atIdx) : rawActor;
+  const userSlug = localPart
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 16)
+    .replace(/-+$/g, '') || 'user';
+
+  let custom = customName.trim().toLowerCase();
+  const ownPrefix = `${userSlug}-`;
+  if (custom.startsWith(ownPrefix)) {
+    const rest = custom.slice(ownPrefix.length);
+    const dash = rest.indexOf('-');
+    if (dash === 6 && /^\d{6}$/.test(rest.slice(0, 6)) && rest.length > 7) {
+      custom = rest.slice(7);
+    }
+  }
+  custom = custom.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!custom) {
+    throw new Error('Workspace custom name is required');
+  }
+  const normalizedUid = Number.isInteger(uid) && uid >= 100000 && uid <= 599999 ? uid : 100000;
+  const prefix = `${userSlug}-${normalizedUid}-`;
+  const maxCustom = Math.max(3, 48 - prefix.length);
+  const clippedCustom = custom.slice(0, maxCustom).replace(/-+$/g, '');
+  return `${prefix}${clippedCustom}`;
+}
+
+/**
+ * Returns the self-service workstation SSH onboarding one-liner served by che-console.
+ */
+export function buildSelfServiceCliOneLiner(consoleBaseUrl: string): string {
+  const cleanUrl = consoleBaseUrl.trim().replace(/\/+$/, '');
+  if (!cleanUrl) {
+    throw new Error('Console base URL is required');
+  }
+  return `curl -fsSL ${cleanUrl}/cli/install.sh | sh`;
 }

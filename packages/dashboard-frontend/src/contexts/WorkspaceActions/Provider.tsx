@@ -140,10 +140,21 @@ class WorkspaceActionsProvider extends React.Component<Props, State> {
       case WorkspaceAction.OPEN_IN_WINDOWS_VSCODE: {
         const sshTarget = buildWindowsVSCodeRemoteSshUri(workspace);
         if (sshTarget) {
-          this.tabManager.open(sshTarget.uri);
+          this.tabManager.open(sshTarget.multiWindowUri);
         } else {
           console.warn(
             `Unable to build Windows VS Code Remote-SSH URI for workspace "${workspace.name}".`,
+          );
+        }
+        break;
+      }
+      case WorkspaceAction.OPEN_IN_INTELLIJ_GATEWAY: {
+        const sshTarget = buildWindowsVSCodeRemoteSshUri(workspace);
+        if (sshTarget) {
+          this.tabManager.open(sshTarget.jetbrainsGatewayUri);
+        } else {
+          console.warn(
+            `Unable to build JetBrains Gateway SSH URI for workspace "${workspace.name}".`,
           );
         }
         break;

@@ -190,6 +190,10 @@ class WorkspaceActionsDropdownComponent extends React.PureComponent<Props, State
         WorkspaceAction.OPEN_IN_WINDOWS_VSCODE,
         isTerminating || isStopped || !windowsVscodeTarget,
       ),
+      getItem(
+        WorkspaceAction.OPEN_IN_INTELLIJ_GATEWAY,
+        isTerminating || isStopped || !windowsVscodeTarget,
+      ),
       getItem(WorkspaceAction.START_DEBUG_AND_OPEN_LOGS, isTerminating || !isStopped),
       getItem(WorkspaceAction.START_IN_BACKGROUND, isTerminating || !isStopped),
       getItem(WorkspaceAction.RESTART_WORKSPACE, isTerminating || isStopped),

@@ -16,10 +16,12 @@ export const SSH_USER_ANNOTATION = 'ssh.che.eclipse.org/user';
 export const SSH_FOLDER_ANNOTATION = 'ssh.che.eclipse.org/folder';
 export const SSH_ALIAS_ANNOTATION = 'ssh.che.eclipse.org/alias';
 export const SSH_ENABLED_ANNOTATION = 'ssh.che.eclipse.org/enabled';
+export const SSH_JETBRAINS_IDE_ANNOTATION = 'ssh.che.eclipse.org/jetbrains-ide';
 
 export const DEFAULT_SSH_PORT = 2222;
 export const DEFAULT_SSH_USER = 'dev';
 export const DEFAULT_SSH_FOLDER = '/projects';
+export const DEFAULT_JETBRAINS_IDE = 'IU';
 
 /**
  * Minimal structural workspace shape compatible with both `Workspace`
@@ -46,11 +48,22 @@ export interface BuildWindowsVSCodeUriOptions {
    * even when an explicit `ssh.che.eclipse.org/host` annotation is present.
    */
   preferAlias?: boolean;
+  /**
+   * When true, append `?windowId=_blank` to `uri`, `aliasUri`, and `directUri`
+   * so each launch opens a separate Native VS Code window.
+   */
+  openInNewWindow?: boolean;
 }
 
 export interface WindowsVSCodeRemoteSshTarget {
   /** Ready-to-launch VS Code URI: `vscode://vscode-remote/ssh-remote+<target><folder>` */
   uri: string;
+  /** Dedicated multi-window VS Code URI ending with `?windowId=_blank` */
+  multiWindowUri: string;
+  /** JetBrains Gateway URI (`jetbrains-gateway://connect#type=ssh&...`) for IntelliJ IDEA */
+  jetbrainsGatewayUri: string;
+  /** JetBrains product code (e.g. `IU` for IntelliJ IDEA Ultimate, `PY` for PyCharm) */
+  jetbrainsIdeCode: string;
   /** Alias-based VS Code URI (`vscode://vscode-remote/ssh-remote+che.<workspaceName><folder>`) */
   aliasUri: string;
   /** Direct host VS Code URI when `ssh.che.eclipse.org/host` is annotated */
@@ -168,9 +181,13 @@ export function buildWindowsVSCodeRemoteSshUri(
   const user = sanitizeToken(annotations[SSH_USER_ANNOTATION]) ?? DEFAULT_SSH_USER;
   const folder = normalizeFolder(annotations[SSH_FOLDER_ANNOTATION]);
   const encodedFolder = encodeFolderPath(folder);
+  const rawIdeCode = annotations[SSH_JETBRAINS_IDE_ANNOTATION]?.trim().toUpperCase();
+  const jetbrainsIdeCode =
+    rawIdeCode && /^[A-Z]{2,4}$/.test(rawIdeCode) ? rawIdeCode : DEFAULT_JETBRAINS_IDE;
+  const windowSuffix = options?.openInNewWindow ? '?windowId=_blank' : '';
 
   const alias = explicitAlias ?? (workspaceName ? `che.${workspaceName}` : host!);
-  const aliasUri = `vscode://vscode-remote/ssh-remote+${alias}${encodedFolder}`;
+  const aliasUri = `vscode://vscode-remote/ssh-remote+${alias}${encodedFolder}${windowSuffix}`;
   const aliasSshCommand = `ssh ${alias}`;
 
   const directTarget = host
@@ -179,12 +196,19 @@ export function buildWindowsVSCodeRemoteSshUri(
       : `${user}@${formatHostForAuthority(host)}:${port}`
     : undefined;
   const directUri = directTarget
-    ? `vscode://vscode-remote/ssh-remote+${directTarget}${encodedFolder}`
+    ? `vscode://vscode-remote/ssh-remote+${directTarget}${encodedFolder}${windowSuffix}`
     : undefined;
 
   const useAlias = Boolean(options?.preferAlias || explicitAlias || !directTarget);
   const target = useAlias ? alias : directTarget!;
   const uri = useAlias ? aliasUri : directUri!;
+  const multiWindowUri = uri.includes('?') ? uri : `${uri}?windowId=_blank`;
+  const gatewayHost = useAlias ? alias : host!;
+  const gatewayPort = useAlias ? 22 : port;
+  const jetbrainsGatewayUri =
+    `jetbrains-gateway://connect#type=ssh&host=${encodeURIComponent(gatewayHost)}` +
+    `&user=${encodeURIComponent(user)}&port=${gatewayPort}` +
+    `&projectPath=${encodeURIComponent(folder)}&ideProductCode=${encodeURIComponent(jetbrainsIdeCode)}`;
 
   const sshCommand = host ? `ssh -p ${port} ${user}@${host}` : aliasSshCommand;
   const hasExplicitSshConfig = Boolean(
@@ -195,6 +219,9 @@ export function buildWindowsVSCodeRemoteSshUri(
 
   return {
     uri,
+    multiWindowUri,
+    jetbrainsGatewayUri,
+    jetbrainsIdeCode,
     aliasUri,
     directUri,
     target,

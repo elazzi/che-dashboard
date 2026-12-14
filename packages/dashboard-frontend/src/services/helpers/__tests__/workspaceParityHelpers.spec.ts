@@ -9,9 +9,11 @@
  */
 
 import {
+  buildSelfServiceCliOneLiner,
   buildWindowsVSCodeMCPConfig,
   buildWorkspaceShareUrl,
   evaluateTemplateVersionStatus,
+  formatCanonicalWorkspacePreview,
   resolvePresetSelection,
 } from '../workspaceParityHelpers';
 
@@ -20,9 +22,11 @@ describe('workspaceParityHelpers', () => {
     const outdated = evaluateTemplateVersionStatus('v1.0.0', 'v1.2.0');
     expect(outdated.isOutdated).toBe(true);
     expect(outdated.badgeLabel).toContain('v1.0.0 -> v1.2.0');
+    expect(outdated.actionLabel).toEqual('Upgrade (v1.0.0 -> v1.2.0)');
 
     const current = evaluateTemplateVersionStatus('v1.2.0', 'v1.2.0');
     expect(current.isOutdated).toBe(false);
+    expect(current.actionLabel).toEqual('');
   });
 
   it('resolves default and named presets with parameter overrides', () => {
@@ -44,6 +48,18 @@ describe('workspaceParityHelpers', () => {
     });
     expect(buildWorkspaceShareUrl('https://che.corp.example/lifecycle/', 'app-8080')).toBe(
       'https://che.corp.example/lifecycle/share/app-8080/',
+    );
+  });
+
+  it('builds canonical <user>-<uid>-<custom> workspace previews and self-service CLI one-liners', () => {
+    expect(formatCanonicalWorkspacePreview('dev@corp.internal', 'java-api', 230701)).toBe(
+      'dev-230701-java-api',
+    );
+    expect(
+      formatCanonicalWorkspacePreview('dev@corp.internal', 'dev-230701-java-api', 230701),
+    ).toBe('dev-230701-java-api');
+    expect(buildSelfServiceCliOneLiner('https://che.corp.example/')).toBe(
+      'curl -fsSL https://che.corp.example/cli/install.sh | sh',
     );
   });
 });

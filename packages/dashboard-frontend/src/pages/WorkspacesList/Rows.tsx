@@ -208,11 +208,21 @@ export function buildRow(
           variant="primary"
           size="sm"
           component="a"
-          href={windowsVscodeTarget.uri}
+          href={windowsVscodeTarget.multiWindowUri}
           title={`Primary IDE: Native Windows VS Code (Remote-SSH + GitHub Copilot Enterprise) — ${windowsVscodeTarget.sshCommand}`}
           data-testid={`${workspace.uid}-open-windows-vscode`}
         >
           Open in Windows VS Code
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          component="a"
+          href={windowsVscodeTarget.jetbrainsGatewayUri}
+          title={`JetBrains Gateway (${windowsVscodeTarget.jetbrainsIdeCode}) via Remote-SSH — ${windowsVscodeTarget.aliasSshCommand}`}
+          data-testid={`${workspace.uid}-open-intellij-gateway`}
+        >
+          IntelliJ
         </Button>
         <Button
           variant="link"

@@ -16,6 +16,7 @@ import {
   SSH_ENABLED_ANNOTATION,
   SSH_FOLDER_ANNOTATION,
   SSH_HOST_ANNOTATION,
+  SSH_JETBRAINS_IDE_ANNOTATION,
   SSH_PORT_ANNOTATION,
   SSH_USER_ANNOTATION,
 } from '@/services/helpers/windowsVscodeUri';
@@ -96,6 +97,49 @@ describe('windowsVscodeUri', () => {
       },
     });
     expect(customAlias?.uri).toEqual('vscode://vscode-remote/ssh-remote+corp.payments/projects');
+  });
+
+  it('builds multiWindowUri (?windowId=_blank) and JetBrains Gateway IntelliJ URIs', () => {
+    const aliased = buildWindowsVSCodeRemoteSshUri(
+      {
+        name: 'dev-127939-java-app',
+        metadata: {
+          annotations: {
+            [SSH_ENABLED_ANNOTATION]: 'true',
+          },
+        },
+      },
+      { openInNewWindow: true },
+    );
+    expect(aliased?.uri).toEqual(
+      'vscode://vscode-remote/ssh-remote+che.dev-127939-java-app/projects?windowId=_blank',
+    );
+    expect(aliased?.multiWindowUri).toEqual(
+      'vscode://vscode-remote/ssh-remote+che.dev-127939-java-app/projects?windowId=_blank',
+    );
+    expect(aliased?.jetbrainsIdeCode).toEqual('IU');
+    expect(aliased?.jetbrainsGatewayUri).toEqual(
+      'jetbrains-gateway://connect#type=ssh&host=che.dev-127939-java-app&user=dev&port=22&projectPath=%2Fprojects&ideProductCode=IU',
+    );
+
+    const directCustomIde = buildWindowsVSCodeRemoteSshUri({
+      name: 'py-ml',
+      metadata: {
+        annotations: {
+          [SSH_HOST_ANNOTATION]: '10.120.4.55',
+          [SSH_PORT_ANNOTATION]: '2222',
+          [SSH_USER_ANNOTATION]: 'che',
+          [SSH_JETBRAINS_IDE_ANNOTATION]: 'py',
+        },
+      },
+    });
+    expect(directCustomIde?.multiWindowUri).toEqual(
+      'vscode://vscode-remote/ssh-remote+che@10.120.4.55:2222/projects?windowId=_blank',
+    );
+    expect(directCustomIde?.jetbrainsIdeCode).toEqual('PY');
+    expect(directCustomIde?.jetbrainsGatewayUri).toEqual(
+      'jetbrains-gateway://connect#type=ssh&host=10.120.4.55&user=che&port=2222&projectPath=%2Fprojects&ideProductCode=PY',
+    );
   });
 
   it('returns undefined when SSH is explicitly disabled or workspace is empty', () => {

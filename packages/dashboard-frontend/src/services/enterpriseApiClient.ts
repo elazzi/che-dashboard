@@ -46,9 +46,36 @@ export interface BuildLogEntry {
   timestamp: string;
 }
 
+export interface WorkspacePodHealth {
+  workspace: string;
+  healthy: boolean;
+  phase?: string;
+  ready?: boolean;
+  restart_count: number;
+  oom_killed: boolean;
+  reason?: string;
+  message?: string;
+}
+
+export interface EnterpriseWorkspaceSummary {
+  name: string;
+  owner?: string;
+  namespace?: string;
+  status?: string;
+  template_name?: string;
+  template_version?: string;
+  latest_template_version?: string;
+  storage_gib?: number;
+  storage_class?: string;
+  pvc_name?: string;
+  uid?: number;
+  work_dir?: string;
+}
+
 /**
- * Clean-room HTTP client for che-lifecycle-controller v0.4.0-v0.8.0 parity APIs
- * (Quotas, FinOps Insights, Entra Port Sharing, and Workspace Build Logs).
+ * Clean-room HTTP client for che-lifecycle-controller v0.4.0-v2.0.2 enterprise APIs
+ * (Quotas, FinOps Insights, Entra Port Sharing, Build Logs, Pod Health, Online Storage Resize,
+ * Template Drift Upgrade, Workspace Clone, and AES-256-GCM Encrypted Env Secrets).
  */
 export class EnterpriseParityClient {
   private readonly baseUrl: string;
@@ -116,5 +143,81 @@ export class EnterpriseParityClient {
 
   buildLogStreamUrl(workspace: string): string {
     return `${this.baseUrl}/v1/builds/stream?workspace=${encodeURIComponent(workspace)}`;
+  }
+
+  async getWorkspaceHealth(workspace: string): Promise<WorkspacePodHealth> {
+    const res = await this.fetchImpl(`${this.baseUrl}/v1/ws/${encodeURIComponent(workspace)}/health`);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch workspace health (HTTP ${res.status})`);
+    }
+    return (await res.json()) as WorkspacePodHealth;
+  }
+
+  async resizeWorkspaceStorage(workspace: string, storageGiB: number): Promise<EnterpriseWorkspaceSummary> {
+    const res = await this.fetchImpl(`${this.baseUrl}/v1/ws/${encodeURIComponent(workspace)}/storage`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storage_gib: storageGiB }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to resize workspace storage (HTTP ${res.status})`);
+    }
+    return (await res.json()) as EnterpriseWorkspaceSummary;
+  }
+
+  async upgradeWorkspaceTemplate(workspace: string): Promise<EnterpriseWorkspaceSummary> {
+    const res = await this.fetchImpl(`${this.baseUrl}/v1/ws/${encodeURIComponent(workspace)}/upgrade`, {
+      method: 'POST',
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to upgrade workspace template (HTTP ${res.status})`);
+    }
+    return (await res.json()) as EnterpriseWorkspaceSummary;
+  }
+
+  async cloneWorkspace(workspace: string, cloneName: string): Promise<EnterpriseWorkspaceSummary> {
+    const res = await this.fetchImpl(`${this.baseUrl}/v1/ws/${encodeURIComponent(workspace)}/clone`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: cloneName }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to clone workspace (HTTP ${res.status})`);
+    }
+    return (await res.json()) as EnterpriseWorkspaceSummary;
+  }
+
+  async listWorkspaceSecretKeys(workspace: string): Promise<string[]> {
+    const res = await this.fetchImpl(`${this.baseUrl}/v1/ws/${encodeURIComponent(workspace)}/secrets`);
+    if (!res.ok) {
+      throw new Error(`Failed to list workspace secrets (HTTP ${res.status})`);
+    }
+    const payload = (await res.json()) as { keys?: string[] };
+    return payload.keys || [];
+  }
+
+  async setWorkspaceSecrets(workspace: string, env: Record<string, string>): Promise<string[]> {
+    const res = await this.fetchImpl(`${this.baseUrl}/v1/ws/${encodeURIComponent(workspace)}/secrets`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ env }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to update workspace secrets (HTTP ${res.status})`);
+    }
+    const payload = (await res.json()) as { keys?: string[] };
+    return payload.keys || [];
+  }
+
+  async deleteWorkspaceSecret(workspace: string, key: string): Promise<string[]> {
+    const res = await this.fetchImpl(
+      `${this.baseUrl}/v1/ws/${encodeURIComponent(workspace)}/secrets?key=${encodeURIComponent(key)}`,
+      { method: 'DELETE' },
+    );
+    if (!res.ok) {
+      throw new Error(`Failed to delete workspace secret (HTTP ${res.status})`);
+    }
+    const payload = (await res.json()) as { keys?: string[] };
+    return payload.keys || [];
   }
 }

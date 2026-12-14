@@ -12,13 +12,16 @@ import React, { CSSProperties, useEffect, useState } from 'react';
 import {
   BuildLogEntry,
   EnterpriseParityClient,
+  EnterpriseWorkspaceSummary,
   GroupQuota,
   InsightsSummary,
   ShareGrant,
+  WorkspacePodHealth,
 } from '../../services/enterpriseApiClient';
 import {
   buildWindowsVSCodeMCPConfig,
   buildWorkspaceShareUrl,
+  evaluateTemplateVersionStatus,
 } from '../../services/helpers/workspaceParityHelpers';
 
 /**
@@ -442,7 +445,8 @@ export const PortShareModal: React.FC<
 
 /**
  * BuildLogDrawer displays live workspace build, PowerStore prebuild, and DAG startup-script logs
- * using GET /v1/builds/logs and Server-Sent Events (/v1/builds/stream).
+ * using GET /v1/builds/logs and Server-Sent Events (/v1/builds/stream), alongside a live
+ * [pod-health] badge backed by GET /v1/ws/<name>/health.
  */
 export const BuildLogDrawer: React.FC<{
   lifecycleBaseUrl: string;
@@ -451,6 +455,7 @@ export const BuildLogDrawer: React.FC<{
   onClose: () => void;
 }> = ({ lifecycleBaseUrl, workspaceName, isOpen, onClose }) => {
   const [entries, setEntries] = useState<BuildLogEntry[]>([]);
+  const [health, setHealth] = useState<WorkspacePodHealth | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -459,6 +464,10 @@ export const BuildLogDrawer: React.FC<{
       .getBuildLogs(workspaceName)
       .then(setEntries)
       .catch(() => setEntries([]));
+    client
+      .getWorkspaceHealth(workspaceName)
+      .then(setHealth)
+      .catch(() => setHealth(null));
 
     if (typeof EventSource !== 'undefined') {
       const es = new EventSource(client.buildLogStreamUrl(workspaceName));
@@ -479,10 +488,26 @@ export const BuildLogDrawer: React.FC<{
     return null;
   }
 
+  const healthKind = !health
+    ? 'owner'
+    : health.oom_killed || !health.healthy
+      ? 'owner'
+      : 'authenticated';
+  const healthLabel = !health
+    ? 'Checking…'
+    : health.oom_killed
+      ? `[pod-health] OOMKilled (restarts=${health.restart_count})`
+      : health.healthy
+        ? `[pod-health] Healthy (restarts=${health.restart_count})`
+        : `[pod-health] ${health.reason || 'Unhealthy'} (restarts=${health.restart_count})`;
+
   return (
     <aside aria-label="Workspace Build Logs" style={styles.drawer}>
       <div style={styles.header}>
-        <h3 style={{ ...styles.title, margin: 0 }}>Build &amp; Startup Logs — {workspaceName}</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <h3 style={{ ...styles.title, margin: 0 }}>Build &amp; Startup Logs — {workspaceName}</h3>
+          <StatusBadge kind={healthKind} label={healthLabel} />
+        </div>
         <button type="button" style={styles.btn} onClick={onClose}>
           Close
         </button>
@@ -492,5 +517,196 @@ export const BuildLogDrawer: React.FC<{
           'Waiting for build logs…'}
       </pre>
     </aside>
+  );
+};
+
+/**
+ * WorkspaceLifecycleOpsBar exposes v2.0.2 self-service operations for a workspace:
+ * grow-only +Disk online PVC expansion, template drift Upgrade, thin-clone Clone, and
+ * encrypted Env Secrets key management (never rendering plaintext secret values).
+ */
+export const WorkspaceLifecycleOpsBar: React.FC<{
+  client: EnterpriseParityClient;
+  workspace: EnterpriseWorkspaceSummary;
+  onUpdated?: (updated: EnterpriseWorkspaceSummary) => void;
+}> = ({ client, workspace, onUpdated }) => {
+  const [targetGiB, setTargetGiB] = useState((workspace.storage_gib || 10) + 5);
+  const [cloneName, setCloneName] = useState(`${workspace.name}-clone`);
+  const [secretKey, setSecretKey] = useState('');
+  const [secretValue, setSecretValue] = useState('');
+  const [secretKeys, setSecretKeys] = useState<string[]>([]);
+  const [secretsOpen, setSecretsOpen] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [error, setError] = useState('');
+
+  const drift = evaluateTemplateVersionStatus(
+    workspace.template_version,
+    workspace.latest_template_version,
+  );
+
+  const runAction = async (fn: () => Promise<EnterpriseWorkspaceSummary>, label: string) => {
+    setError('');
+    setStatusMsg('');
+    try {
+      const updated = await fn();
+      setStatusMsg(label);
+      onUpdated?.(updated);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const toggleSecrets = async () => {
+    const next = !secretsOpen;
+    setSecretsOpen(next);
+    if (next) {
+      setError('');
+      try {
+        setSecretKeys(await client.listWorkspaceSecretKeys(workspace.name));
+      } catch (e) {
+        setError(String(e));
+      }
+    }
+  };
+
+  const handleSaveSecret = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!secretKey.trim()) return;
+    setError('');
+    try {
+      const keys = await client.setWorkspaceSecrets(workspace.name, {
+        [secretKey.trim()]: secretValue,
+      });
+      setSecretKeys(keys);
+      setSecretKey('');
+      setSecretValue('');
+      setStatusMsg('Saved encrypted secret (restart workspace to inject).');
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleDeleteSecret = async (key: string) => {
+    setError('');
+    try {
+      setSecretKeys(await client.deleteWorkspaceSecret(workspace.name, key));
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  return (
+    <section aria-label={`Lifecycle operations for ${workspace.name}`} style={styles.card}>
+      <div style={styles.form}>
+        <label style={styles.label}>
+          +Disk (GiB)
+          <input
+            style={{ ...styles.input, width: 88 }}
+            type="number"
+            min={(workspace.storage_gib || 1) + 1}
+            value={targetGiB}
+            onChange={e => setTargetGiB(Number(e.target.value))}
+          />
+        </label>
+        <button
+          type="button"
+          style={styles.btn}
+          onClick={() =>
+            runAction(
+              () => client.resizeWorkspaceStorage(workspace.name, targetGiB),
+              `Expanded PVC to ${targetGiB} GiB`,
+            )
+          }
+        >
+          +Disk
+        </button>
+
+        <label style={styles.label}>
+          Clone suffix
+          <input
+            style={styles.input}
+            value={cloneName}
+            onChange={e => setCloneName(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          style={styles.btn}
+          onClick={() =>
+            runAction(
+              () => client.cloneWorkspace(workspace.name, cloneName),
+              `Cloned workspace ${workspace.name}`,
+            )
+          }
+        >
+          Clone
+        </button>
+
+        {drift.isOutdated && (
+          <button
+            type="button"
+            style={styles.btnPrimary}
+            onClick={() =>
+              runAction(
+                () => client.upgradeWorkspaceTemplate(workspace.name),
+                `Upgraded template ${drift.pinnedVersion} -> ${drift.activeVersion}`,
+              )
+            }
+          >
+            {drift.actionLabel}
+          </button>
+        )}
+
+        <button type="button" style={styles.btn} onClick={toggleSecrets}>
+          Env Secrets
+        </button>
+      </div>
+
+      {statusMsg && <p style={{ color: '#4ade80', margin: '4px 0 8px' }}>{statusMsg}</p>}
+      {error && (
+        <p role="alert" style={styles.error}>
+          {error}
+        </p>
+      )}
+
+      {secretsOpen && (
+        <div>
+          <form onSubmit={handleSaveSecret} style={styles.form}>
+            <label style={styles.label}>
+              Key
+              <input
+                style={styles.input}
+                placeholder="APP_SECRET_TOKEN"
+                value={secretKey}
+                onChange={e => setSecretKey(e.target.value)}
+              />
+            </label>
+            <label style={styles.label}>
+              Value (AES-256-GCM at rest)
+              <input
+                style={styles.input}
+                type="password"
+                value={secretValue}
+                onChange={e => setSecretValue(e.target.value)}
+              />
+            </label>
+            <button type="submit" style={styles.btnPrimary}>
+              Save Secret
+            </button>
+          </form>
+          <ul style={styles.list}>
+            {secretKeys.length === 0 && <li style={styles.empty}>No secret keys configured</li>}
+            {secretKeys.map(k => (
+              <li key={k} style={styles.listItem}>
+                <code>{k}</code>
+                <button type="button" style={styles.btn} onClick={() => handleDeleteSecret(k)}>
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 };
